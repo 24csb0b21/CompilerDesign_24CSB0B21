@@ -1,0 +1,5 @@
+int main() {
+    int max = 37;
+    printf("%d", *max);
+    return 0;
+}

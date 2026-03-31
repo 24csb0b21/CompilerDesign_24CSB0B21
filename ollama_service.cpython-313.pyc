@@ -1,0 +1,72 @@
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from app.schemas import ErrorAnalysisRequest, ErrorAnalysisResponse, CompileRequest, CompileResponse
+from app.services.ai_service import ai_service
+from app.services.compiler_service import compiler_service
+import logging
+import sys
+
+# Configure logging
+logging.basicConfig(
+    level=logging.DEBUG,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    stream=sys.stdout
+)
+logger = logging.getLogger(__name__)
+
+app = FastAPI(title="AI Compiler Tutor")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+@app.get("/")
+def read_root():
+    return {"message": "AI Compiler Tutor Backend is running"}
+
+@app.post("/compile", response_model=CompileResponse)
+async def compile_code(request: CompileRequest):
+    """Compile source code and capture compiler errors."""
+    success, error_message, output_file = await compiler_service.compile_and_capture_error(
+        request.source_code,
+        request.language
+    )
+    return CompileResponse(
+        success=success,
+        error_message=error_message,
+        output_file=output_file
+    )
+
+@app.post("/analyze-stream")
+async def analyze_error_stream(request: ErrorAnalysisRequest):
+    """Analyze error with streaming response."""
+    logger.info(f"[/analyze-stream] Request received")
+    
+    async def event_generator():
+        chunk_count = 0
+        try:
+            logger.info("[Generator] Starting stream...")
+            # Stream the explanation
+            async for chunk in ai_service.explain_error_stream(request):
+                chunk_count += 1
+                logger.debug(f"[Generator] Chunk {chunk_count}: {len(chunk)} chars")
+                yield f"data: {chunk}\n\n"
+            logger.info(f"[Generator] Stream completed with {chunk_count} chunks")
+        except Exception as e:
+            logger.error(f"[Generator] Error: {str(e)}", exc_info=True)
+            yield f"data: Error: {str(e)}\n\n"
+    
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+@app.post("/analyze", response_model=ErrorAnalysisResponse)
+async def analyze_error(request: ErrorAnalysisRequest):
+    return await ai_service.analyze_error(request)
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=8000)

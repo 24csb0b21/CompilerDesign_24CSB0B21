@@ -1,0 +1,25 @@
+import urllib.request
+import json
+
+print("\n--- TEST: Calling main.py API (http://127.0.0.1:8000/analyze) ---")
+
+url = "http://127.0.0.1:8000/analyze"
+data = {
+    "source_code": "int main() { return 0; }",
+    "error_message": "error: 'x' undeclared",
+    "language": "cpp"
+}
+
+try:
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(data).encode('utf-8'),
+        headers={'Content-Type': 'application/json'}
+    )
+    with urllib.request.urlopen(req) as response:
+        print("SUCCESS! API Output from main.py:")
+        print(response.read().decode('utf-8'))
+except Exception as e:
+    print(f"ERROR: Could not connect to any running server at {url}")
+    print(f"Make sure you are running 'python -m app.main' in another terminal!")
+    print(f"Details: {e}")

@@ -1,0 +1,22 @@
+from fastapi.testclient import TestClient
+from app.main import app
+
+client = TestClient(app)
+
+def test_read_root():
+    response = client.get("/")
+    assert response.status_code == 200
+    assert response.json() == {"message": "AI Compiler Tutor Backend is running"}
+
+def test_analyze_error():
+    payload = {
+        "source_code": "int main() { return 0; }",
+        "error_message": "error: 'x' undeclared",
+        "language": "cpp"
+    }
+    response = client.post("/analyze", json=payload)
+    assert response.status_code == 200
+    data = response.json()
+    assert "simplified_explanation" in data
+    assert "fix_suggestion" in data
+    assert "relevant_concept" in data

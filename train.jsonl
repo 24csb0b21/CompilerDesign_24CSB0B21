@@ -1,0 +1,18 @@
+from app.schemas import ErrorAnalysisRequest, ErrorAnalysisResponse
+
+request = ErrorAnalysisRequest(
+    source_code="print('hello')",
+    error_message="SyntaxError",
+    language="python"
+)
+
+print(f"1. Created Request Object: {request}")
+print(f"2. Converted to JSON: {request.model_dump_json()}")
+
+response = ErrorAnalysisResponse(
+    simplified_explanation="This is a test explanation.",
+    fix_suggestion="Fix the code.",
+    relevant_concept="Testing"
+)
+
+print(f"3. Created Response Object: {response}")

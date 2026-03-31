@@ -1,0 +1,8 @@
+def check_even(number):
+    # Syntax Error: Missing colon at the end of the line!
+    if number % 2 == 0
+        print("It is even")
+    else:
+        print("It is odd")
+
+check_even(10)

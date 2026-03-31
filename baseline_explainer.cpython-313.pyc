@@ -1,0 +1,23 @@
+from pydantic import BaseModel
+from typing import Optional
+
+class ErrorAnalysisRequest(BaseModel):
+    source_code: str
+    error_message: str
+    language: str = "cpp" 
+
+class ErrorAnalysisResponse(BaseModel):
+    simplified_explanation: str
+    fix_suggestion: str
+    relevant_concept: Optional[str] = None
+    security_warnings: list[str] = []
+    accuracy_score: float = 0.0
+
+class CompileRequest(BaseModel):
+    source_code: str
+    language: str = "cpp"
+
+class CompileResponse(BaseModel):
+    success: bool
+    error_message: str
+    output_file: Optional[str] = None

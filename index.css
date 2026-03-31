@@ -1,0 +1,28 @@
+import json
+import os
+import subprocess
+
+DATA_DIR = "data"
+VAL_FILE = os.path.join(DATA_DIR, "val.jsonl")
+
+def main():
+    with open(VAL_FILE, "r") as f:
+        data = [json.loads(line) for line in f]
+        
+    c_item = next(d for d in data if d["language"] == "C" and "unary '*'" in d["error_message"])
+    py_item = next(d for d in data if d["language"] == "Python" and "unsupported operand" in d["error_message"])
+    
+    with open("test_c.c", "w") as f:
+        f.write(c_item["code_snippet"])
+        
+    with open("test_py.py", "w") as f:
+        f.write(py_item["code_snippet"])
+        
+    print("=== Testing C Snippet (Invalid Dereference) ===")
+    subprocess.run(["python", "scripts/ai_compile.py", "test_c.c"])
+    
+    print("\n=== Testing Python Snippet (Type Mismatch) ===")
+    subprocess.run(["python", "scripts/ai_compile.py", "test_py.py"])
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,99 @@
+import os
+import argparse
+from transformers import (
+    T5Tokenizer, 
+    T5ForConditionalGeneration, 
+    Seq2SeqTrainer, 
+    Seq2SeqTrainingArguments, 
+    DataCollatorForSeq2Seq
+)
+from datasets import load_dataset
+import torch
+
+BASE_DIR = os.path.dirname(os.path.dirname(__file__))
+DATA_DIR = os.path.join(BASE_DIR, 'data')
+MODEL_DIR = os.path.join(BASE_DIR, 'models', 'fine_tuned_t5')
+
+def preprocess_function(examples, tokenizer):
+    inputs = [
+        f"explain error: {err} code: {code}" 
+        for err, code in zip(examples["error_message"], examples["code_snippet"])
+    ]
+    targets = examples["explanation"]
+    
+    model_inputs = tokenizer(inputs, max_length=256, padding="max_length", truncation=True)
+    labels = tokenizer(targets, max_length=128, padding="max_length", truncation=True)
+    
+    model_inputs["labels"] = labels["input_ids"]
+    return model_inputs
+
+def main():
+    parser = argparse.ArgumentParser(description="Fine-tune T5 for compiler error explanations")
+    parser.add_argument("--mock", action="store_true", help="Run a fast mock training on 5 samples")
+    args = parser.parse_args()
+
+    # Create model dir
+    os.makedirs(MODEL_DIR, exist_ok=True)
+
+    print("Loading datasets...")
+    dataset = load_dataset("json", data_files={
+        "train": os.path.join(DATA_DIR, 'train.jsonl'),
+        "validation": os.path.join(DATA_DIR, 'val.jsonl')
+    })
+    
+    if args.mock:
+        print("Mock mode enabled, trimming dataset sizes.")
+        dataset["train"] = dataset["train"].select(range(5))
+        dataset["validation"] = dataset["validation"].select(range(2))
+
+    print("Loading tokenizer and model (t5-small)...")
+    model_name = "t5-small"
+    tokenizer = T5Tokenizer.from_pretrained(model_name)
+    model = T5ForConditionalGeneration.from_pretrained(model_name)
+
+    print("Tokenizing datasets...")
+    tokenized_datasets = dataset.map(
+        lambda x: preprocess_function(x, tokenizer), 
+        batched=True,
+        remove_columns=dataset["train"].column_names
+    )
+
+    data_collator = DataCollatorForSeq2Seq(tokenizer, model=model)
+    
+    epochs = 1 if args.mock else 3
+    batch_size = 2 if args.mock else 8
+
+    training_args = Seq2SeqTrainingArguments(
+        output_dir=MODEL_DIR,
+        evaluation_strategy="epoch",
+        learning_rate=2e-5,
+        per_device_train_batch_size=batch_size,
+        per_device_eval_batch_size=batch_size,
+        weight_decay=0.01,
+        save_total_limit=1,
+        num_train_epochs=epochs,
+        predict_with_generate=True,
+        logging_dir='./logs',
+        logging_steps=10
+    )
+
+    trainer = Seq2SeqTrainer(
+        model=model,
+        args=training_args,
+        train_dataset=tokenized_datasets["train"],
+        eval_dataset=tokenized_datasets["validation"],
+        data_collator=data_collator,
+        tokenizer=tokenizer,
+    )
+
+    print("Starting fine-tuning...")
+    trainer.train()
+
+    print(f"Saving fine-tuned model to {MODEL_DIR}")
+    trainer.save_model(MODEL_DIR)
+    tokenizer.save_pretrained(MODEL_DIR)
+    
+    print("Fine-tuning completed successfully!")
+
+if __name__ == "__main__":
+    main()

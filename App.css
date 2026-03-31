@@ -1,0 +1,64 @@
+import json
+import random
+import os
+
+DATA_DIR = os.path.join(os.path.dirname(__file__), '..', 'data')
+INPUT_FILE = os.path.join(DATA_DIR, 'fine_tuning_dataset.jsonl')
+TRAIN_FILE = os.path.join(DATA_DIR, 'train.jsonl')
+VAL_FILE = os.path.join(DATA_DIR, 'val.jsonl')
+STATS_FILE = os.path.join(DATA_DIR, 'dataset_stats.txt')
+
+def main():
+    if not os.path.exists(INPUT_FILE):
+        print(f"Error: {INPUT_FILE} not found.")
+        return
+
+    with open(INPUT_FILE, 'r', encoding='utf-8') as f:
+        data = [json.loads(line) for line in f]
+        
+    random.shuffle(data)
+    
+    # 80/20 train/val split
+    split_idx = int(len(data) * 0.8)
+    train_data = data[:split_idx]
+    val_data = data[split_idx:]
+    
+    with open(TRAIN_FILE, 'w', encoding='utf-8') as f:
+        for entry in train_data:
+            f.write(json.dumps(entry) + '\n')
+            
+    with open(VAL_FILE, 'w', encoding='utf-8') as f:
+        for entry in val_data:
+            f.write(json.dumps(entry) + '\n')
+            
+    # Language distribution
+    def get_stats(dataset):
+        stats = {"C": 0, "C++": 0, "Python": 0}
+        for entry in dataset:
+            stats[entry["language"]] += 1
+        return stats
+        
+    train_stats = get_stats(train_data)
+    val_stats = get_stats(val_data)
+    
+    stats_text = (
+        f"Total entries: {len(data)}\n"
+        f"Train size: {len(train_data)}\n"
+        f"  - C: {train_stats['C']}\n"
+        f"  - C++: {train_stats['C++']}\n"
+        f"  - Python: {train_stats['Python']}\n"
+        f"Val size: {len(val_data)}\n"
+        f"  - C: {val_stats['C']}\n"
+        f"  - C++: {val_stats['C++']}\n"
+        f"  - Python: {val_stats['Python']}\n"
+    )
+    
+    with open(STATS_FILE, 'w', encoding='utf-8') as f:
+        f.write(stats_text)
+        
+    print(f"Successfully split data into {TRAIN_FILE} and {VAL_FILE}")
+    print(f"Saved stats to {STATS_FILE}")
+    print(stats_text)
+
+if __name__ == '__main__':
+    main()

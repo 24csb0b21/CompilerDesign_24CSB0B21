@@ -1,0 +1,211 @@
+import json
+import random
+import os
+
+# Directories
+DATA_DIR = os.path.join(os.path.dirname(__file__), '..', 'data')
+os.makedirs(DATA_DIR, exist_ok=True)
+OUTPUT_FILE = os.path.join(DATA_DIR, 'fine_tuning_dataset.jsonl')
+
+def generate_c_errors():
+    errors = []
+    templates = [
+        {
+            "error_message": "error: expected ';' before '{token}'",
+            "code_snippet": "int main() {{\n    int {var} = 5\n    {token}\n    return 0;\n}}",
+            "explanation": "You are missing a semicolon at the end of the line defining `{var}`.",
+            "fixed_code": "int main() {{\n    int {var} = 5;\n    {token}\n    return 0;\n}}"
+        },
+        {
+            "error_message": "error: '{var}' undeclared (first use in this function)",
+            "code_snippet": "int main() {{\n    {var} = {val};\n    return 0;\n}}",
+            "explanation": "The variable `{var}` is being used before it is declared. Define its type, like `int {var};`.",
+            "fixed_code": "int main() {{\n    int {var} = {val};\n    return 0;\n}}"
+        },
+        {
+            "error_message": "warning: implicit declaration of function '{func}'",
+            "code_snippet": "int main() {{\n    {func}();\n    return 0;\n}}",
+            "explanation": "The block calls a function `{func}` without declaring it first. Ensure you have included the proper header (like `<stdio.h>`) or declared the function prototype.",
+            "fixed_code": "#include <stdio.h>\n\nvoid {func}();\n\nint main() {{\n    {func}();\n    return 0;\n}}"
+        },
+        {
+            "error_message": "error: invalid type argument of unary '*' (have 'int')",
+            "code_snippet": "int main() {{\n    int {var} = {val};\n    printf(\"%d\", *{var});\n    return 0;\n}}",
+            "explanation": "You are trying to dereference a normal integer variable `{var}` using `*`. This is only allowed for pointers.",
+            "fixed_code": "int main() {{\n    int {var} = {val};\n    int *ptr = &{var};\n    printf(\"%d\", *ptr);\n    return 0;\n}}"
+        },
+        {
+            "error_message": "error: array type has incomplete element type",
+            "code_snippet": "struct Node {{\n    int data;\n    struct Node next[];\n}};",
+            "explanation": "An array in a struct must have a defined size or be a pointer. If you mean a linked list, use a pointer.",
+            "fixed_code": "struct Node {{\n    int data;\n    struct Node* next;\n}};"
+        }
+    ]
+    
+    variables = ['x', 'y', 'count', 'total', 'index', 'i', 'j', 'val', 'num', 'arr', 'size', 'result', 'ptr', 'sum', 'temp', 'max', 'min', 'flag', 'status', 'value']
+    tokens = ['printf("Hello");', 'return 0;', 'x++;', 'y--;', 'break;', 'continue;', 'if (1) {}', 'int z = 1;', 'float f = 1.0;', "char c = 'a';"]
+    funcs = ['print_data', 'calculate', 'do_something', 'init', 'setup', 'update', 'render', 'process', 'handle', 'fetch']
+    
+    count = 0
+    while count < 100:
+        template = random.choice(templates)
+        var = random.choice(variables)
+        token = random.choice(tokens)
+        val = random.randint(0, 100)
+        func = random.choice(funcs)
+        
+        error = {
+            "language": "C",
+            "error_message": template["error_message"].format(var=var, token=token, val=val, func=func),
+            "code_snippet": template["code_snippet"].format(var=var, token=token, val=val, func=func),
+            "explanation": template["explanation"].format(var=var, token=token, val=val, func=func),
+            "fixed_code": template["fixed_code"].format(var=var, token=token, val=val, func=func)
+        }
+        
+        # Ensure distinct instances by tracking strings
+        if error not in errors:
+            errors.append(error)
+            count += 1
+            
+    return errors
+
+def generate_cpp_errors():
+    errors = []
+    templates = [
+        {
+            "error_message": "error: no match for 'operator<<' (operand types are 'std::ostream' and '{type}')",
+            "code_snippet": "#include <iostream>\n\nstruct {struct_name} {{ int x; }};\n\nint main() {{\n    {struct_name} obj;\n    std::cout << obj;\n    return 0;\n}}",
+            "explanation": "You are trying to print a custom object of type `{struct_name}` but haven't overloaded the `<<` operator for it.",
+            "fixed_code": "#include <iostream>\n\nstruct {struct_name} {{ int x; }};\n\nstd::ostream& operator<<(std::ostream& os, const {struct_name}& obj) {{\n    return os << obj.x;\n}}\n\nint main() {{\n    {struct_name} obj;\n    std::cout << obj;\n    return 0;\n}}"
+        },
+        {
+            "error_message": "error: 'cout' was not declared in this scope; did you mean 'std::cout'?",
+            "code_snippet": "#include <iostream>\n\nint main() {{\n    cout << \"Hello {var}\";\n    return 0;\n}}",
+            "explanation": "In C++, standard library functions are in the `std` namespace. Use `std::cout` instead of `cout` alone.",
+            "fixed_code": "#include <iostream>\n\nint main() {{\n    std::cout << \"Hello {var}\";\n    return 0;\n}}"
+        },
+        {
+            "error_message": "error: class '{cls}' does not have any field named '{field}'",
+            "code_snippet": "class {cls} {{\npublic:\n    {cls}() : {field}(0) {{}}\n}};",
+            "explanation": "The constructor initialization list is trying to initialize a field `{field}` that doesn't exist in the class definition.",
+            "fixed_code": "class {cls} {{\n    int {field};\npublic:\n    {cls}() : {field}(0) {{}}\n}};"
+        },
+        {
+            "error_message": "error: cannot dynamically allocate an array of reference types",
+            "code_snippet": "int main() {{\n    int& *arr = new int&[{val}];\n    return 0;\n}}",
+            "explanation": "C++ does not allow arrays of references. Consider using an array of pointers or a vector (e.g., `std::vector<int>`).",
+            "fixed_code": "#include <vector>\nint main() {{\n    std::vector<int> arr({val});\n    return 0;\n}}"
+        },
+        {
+            "error_message": "error: expected primary-expression before '{type}'",
+            "code_snippet": "template <typename T>\nT add(T a, T b) {{ return a + b; }}\n\nint main() {{\n    int res = add<{type}>(5, 10);\n    return 0;\n}}",
+            "explanation": "There's a syntax error in the template argument. Ensure you use valid types and correct syntax for template instantiation.",
+            "fixed_code": "template <typename T>\nT add(T a, T b) {{ return a + b; }}\n\nint main() {{\n    int res = add<int>(5, 10);\n    return 0;\n}}"
+        }
+    ]
+    
+    struct_names = ['Data', 'Node', 'Point', 'Vector', 'Matrix', 'Student', 'Employee', 'Record', 'Item', 'Config']
+    fields = ['id', 'value', 'count', 'size', 'index', 'weight', 'height', 'width', 'length', 'depth']
+    types = ['int', 'float', 'double', 'char', 'long', 'short', 'unsigned int', 'bool', 'std::string']
+    classes = ['Manager', 'Handler', 'Controller', 'Service', 'Factory', 'Builder', 'Model', 'View', 'Parser', 'Writer']
+    vars = ['World', 'Universe', 'User', 'Admin', 'Guest', 'System', 'Network', 'Client', 'Server', 'Host']
+
+    count = 0
+    while count < 100:
+        template = random.choice(templates)
+        struct_name = random.choice(struct_names)
+        field = random.choice(fields)
+        typ = random.choice(types)
+        cls = random.choice(classes)
+        var = random.choice(vars)
+        val = random.randint(1, 100)
+        
+        error = {
+            "language": "C++",
+            "error_message": template["error_message"].format(struct_name=struct_name, field=field, type=typ, cls=cls, var=var, val=val),
+            "code_snippet": template["code_snippet"].format(struct_name=struct_name, field=field, type=typ, cls=cls, var=var, val=val),
+            "explanation": template["explanation"].format(struct_name=struct_name, field=field, type=typ, cls=cls, var=var, val=val),
+            "fixed_code": template["fixed_code"].format(struct_name=struct_name, field=field, type=typ, cls=cls, var=var, val=val)
+        }
+        
+        if error not in errors:
+            errors.append(error)
+            count += 1
+            
+    return errors
+
+def generate_python_errors():
+    errors = []
+    templates = [
+        {
+            "error_message": "IndentationError: expected an indented block after 'if' statement on line {val}",
+            "code_snippet": "if {var} > 10:\nprint('Greater')",
+            "explanation": "Python requires an indented block after statements like `if`, `for`, or `def`.",
+            "fixed_code": "if {var} > 10:\n    print('Greater')"
+        },
+        {
+            "error_message": "TypeError: unsupported operand type(s) for +: 'int' and 'str'",
+            "code_snippet": "result = {val} + '{var}'",
+            "explanation": "You are trying to add a number to a string, which Python doesn't allow. You must convert the number to a string using `str()` first.",
+            "fixed_code": "result = str({val}) + '{var}'"
+        },
+        {
+            "error_message": "NameError: name '{var}' is not defined",
+            "code_snippet": "def print_var():\n    print({var})",
+            "explanation": "You are trying to use a variable `{var}` that hasn't been assigned a value yet.",
+            "fixed_code": "def print_var():\n    {var} = 'Hello'\n    print({var})"
+        },
+        {
+            "error_message": "SyntaxError: invalid syntax",
+            "code_snippet": "for i in range({val})\n    print(i)",
+            "explanation": "You forgot the colon `:` at the end of the `for` statement.",
+            "fixed_code": "for i in range({val}):\n    print(i)"
+        },
+        {
+            "error_message": "IndexError: list index out of range",
+            "code_snippet": "my_list = [1, 2, 3]\nprint(my_list[{val}])",
+            "explanation": "You are trying to access index {val} of a list, but the list is not that long. Remember Python lists are 0-indexed.",
+            "fixed_code": "my_list = [1, 2, 3]\nif len(my_list) > {val}:\n    print(my_list[{val}])"
+        }
+    ]
+    
+    vars = ['count', 'total', 'index', 'value', 'name', 'msg', 'data', 'text', 'line', 'result', 'output', 'status', 'flag', 'param', 'arg']
+    
+    count = 0
+    while count < 100:
+        template = random.choice(templates)
+        var = random.choice(vars)
+        val = random.randint(3, 100)
+        
+        error = {
+            "language": "Python",
+            "error_message": template["error_message"].format(var=var, val=val),
+            "code_snippet": template["code_snippet"].format(var=var, val=val),
+            "explanation": template["explanation"].format(var=var, val=val),
+            "fixed_code": template["fixed_code"].format(var=var, val=val)
+        }
+        
+        if error not in errors:
+            errors.append(error)
+            count += 1
+            
+    return errors
+
+def main():
+    dataset = []
+    dataset.extend(generate_c_errors())
+    dataset.extend(generate_cpp_errors())
+    dataset.extend(generate_python_errors())
+    
+    # Shuffle dataset
+    random.shuffle(dataset)
+    
+    with open(OUTPUT_FILE, 'w', encoding='utf-8') as f:
+        for entry in dataset:
+            f.write(json.dumps(entry) + '\n')
+            
+    print(f"Generated {len(dataset)} synthetic compiler errors correctly formatted for fine-tuning.")
+    print(f"Saved to: {OUTPUT_FILE}")
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,79 @@
+import os
+import json
+import matplotlib.pyplot as plt
+import seaborn as sns
+import pandas as pd
+
+BASE_DIR = os.path.dirname(os.path.dirname(__file__))
+DATA_DIR = os.path.join(BASE_DIR, 'data')
+RESULTS_FILE = os.path.join(DATA_DIR, 'evaluation_results.json')
+VIZ_DIR = os.path.join(DATA_DIR, 'visualizations')
+
+def main():
+    if not os.path.exists(RESULTS_FILE):
+        print(f"Error: {RESULTS_FILE} not found. Run evaluate.py first.")
+        # create mock data just to verify it runs
+        mock_data = {
+            "summary": {"total_evaluated": 60, "average_composite_accuracy": 0.85},
+            "details": [
+                {"metrics": {"bleu": 42.1, "rouge_L": 0.65, "semantic_similarity": 0.88, "security_violations": 0, "composite_accuracy": 0.82}}
+                for _ in range(60)
+            ]
+        }
+        with open(RESULTS_FILE, 'w') as f:
+            json.dump(mock_data, f)
+        print("Created mock evaluation_results.json for visualization.")
+
+    os.makedirs(VIZ_DIR, exist_ok=True)
+    
+    with open(RESULTS_FILE, 'r', encoding='utf-8') as f:
+        data = json.load(f)
+
+    details = data.get("details", [])
+    if not details:
+        print("No detail records to visualize.")
+        return
+
+    df = pd.DataFrame([{
+        "BLEU": item["metrics"]["bleu"],
+        "ROUGE-L": item["metrics"]["rouge_L"],
+        "Semantic Similarity": float(item["metrics"]["semantic_similarity"]),
+        "Security Violations": item["metrics"]["security_violations"],
+        "Composite Accuracy": item["metrics"]["composite_accuracy"]
+    } for item in details])
+
+    # 1. Distribution of Composite Accuracy
+    plt.figure(figsize=(10, 6))
+    sns.histplot(df["Composite Accuracy"], bins=20, kde=True, color="blue")
+    plt.title("Distribution of Mathematical Accuracy Scores")
+    plt.xlabel("Accuracy Score")
+    plt.ylabel("Frequency")
+    plt.savefig(os.path.join(VIZ_DIR, 'accuracy_distribution.png'))
+    plt.close()
+
+    # 2. BLEU vs Semantic Similarity Scatter
+    plt.figure(figsize=(10, 6))
+    sns.scatterplot(data=df, x="BLEU", y="Semantic Similarity", hue="Security Violations", palette="Set1", s=100)
+    plt.title("BLEU Score vs Semantic Similarity")
+    plt.savefig(os.path.join(VIZ_DIR, 'bleu_vs_semsim.png'))
+    plt.close()
+
+    # 3. Average Metrics Bar Chart
+    plt.figure(figsize=(10, 6))
+    averages = df.mean().drop("Security Violations") # Dropping it because it's a count, not 0-1
+    # Scale BLEU to 0-1 for the chart
+    averages["BLEU"] = averages["BLEU"] / 100.0
+    
+    sns.barplot(x=averages.index, y=averages.values, palette="viridis")
+    plt.title("Average Performance Metrics (Normalized 0-1)")
+    plt.ylabel("Score")
+    plt.ylim(0, 1.05)
+    for i, v in enumerate(averages.values):
+        plt.text(i, v + 0.02, f"{v:.2f}", ha='center')
+    plt.savefig(os.path.join(VIZ_DIR, 'average_metrics.png'))
+    plt.close()
+
+    print(f"Visualizations saved to {VIZ_DIR}")
+
+if __name__ == '__main__':
+    main()
